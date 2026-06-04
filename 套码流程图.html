@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>套码（套标）处理完整流程图</title>
+    <style>
+        body { font-family: "Microsoft YaHei", "SimSun", sans-serif; margin: 40px; line-height: 1.8; color: #333; }
+        h1 { color: #1a5276; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+        h2 { color: #2874a6; border-left: 5px solid #3498db; padding-left: 15px; margin-top: 30px; }
+        h3 { color: #2e86c1; margin-top: 25px; }
+        table { border-collapse: collapse; width: 100%; margin: 15px 0; }
+        th, td { border: 1px solid #bbb; padding: 10px; text-align: left; }
+        th { background-color: #3498db; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+        pre { background-color: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; font-size: 13px; }
+        code { background-color: #eef; padding: 2px 6px; border-radius: 3px; font-size: 13px; }
+        .arrow { color: #e74c3c; font-weight: bold; }
+        .note { background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin: 15px 0; }
+        .box { border: 2px solid #3498db; padding: 15px; border-radius: 8px; margin: 15px 0; background-color: #ebf5fb; }
+        .flow-step { background-color: #d5f5e3; padding: 8px 12px; margin: 5px 0; border-radius: 4px; border-left: 4px solid #27ae60; }
+        .flow-error { background-color: #fadbd8; padding: 8px 12px; margin: 5px 0; border-radius: 4px; border-left: 4px solid #e74c3c; }
+    </style>
+</head>
+<body>
+
+<h1>套码（套标）处理完整流程图</h1>
+
+<div class="note">
+    <strong>文档说明：</strong>本文档描述套标（套码）生码系统的完整业务流程。套标与单码是两条完全独立的业务线，使用独立的MQ队列、独立的订单表、独立的生码工厂和独立的分表存储。
+</div>
+
+<h2>一、整体架构图</h2>
+
+<div class="box">
+    <strong>架构模式：</strong>异步消息队列（RabbitMQ）解耦生码运算与Web请求；套标服务需在配置 <code>tlm: "true"</code> 时才会启动。
+</div>
+
+<table>
+    <tr>
+        <th>层级</th>
+        <th>组件</th>
+        <th>职责</th>
+    </tr>
+    <tr>
+        <td>Web 层</td>
+        <td>套标订单 Controller</td>
+        <td>接收套标生码请求，校验参数，发送 MQ 消息</td>
+    </tr>
+    <tr>
+        <td>消息队列</td>
+        <td>RabbitMQ</td>
+        <td><code>buildcode_tlm</code> 队列（触发生码）、<code>insertcode_tlm</code> 队列（触发写库）</td>
+    </tr>
+    <tr>
+        <td>消费者服务</td>
+        <td>mq.service.buildcode（套标分支）</td>
+        <td>后台常驻服务，仅在 <code>tlm=true</code> 时启动套标消费者</td>
+    </tr>
+    <tr>
+        <td>生码工厂</td>
+        <td>mt.qrcode.factory（套标分支）</td>
+        <td>套标生码算法、内外码配对、文件处理、规则解析</td>
+    </tr>
+    <tr>
+        <td>存储层</td>
+        <td>MySQL + FTP</td>
+        <td>分表存储套标码数据（含父子关系），FTP 存储加密 ZIP 码包</td>
+    </tr>
+</table>
+
+<h2>二、完整业务流程</h2>
+
+<h3>阶段一：Web API 接收套标生码请求</h3>
+
+<div class="flow-step">步骤 1：用户/Web 前台调用套标生码接口，传入套标预生码 ID</div>
+<div class="flow-step">步骤 2：校验套标预生码订单是否存在、数量是否大于 0</div>
+<div class="flow-step">步骤 3：校验订单状态（不能是已关闭/生码中/已生码）</div>
+<div class="flow-step">步骤 4：更新订单状态为 <strong>1（生码中）</strong></div>
+<div class="flow-step">步骤 5：组装 MQ 消息，发送到 <code>buildcode_tlm</code> 队列</div>
+<div class="flow-step">步骤 6：返回前端"套标生码开始"</div>
+
+<div class="note">
+    <strong>关键差异：</strong>套标使用独立的 MQ 队列 <code>buildcode_tlm</code>，与单码的 <code>buildcode</code> 队列互不干扰。
+</div>
+
+<h3>阶段二：MQ 消费者执行套标生码（核心）</h3>
+
+<div class="flow-step">步骤 7：<code>BuildcodeTlmWriteFileService</code> 消费 <code>buildcode_tlm</code> 队列消息</div>
+<div class="flow-step">步骤 8：实例化 <code>GenerateCodeTlm</code>，获取套标订单信息及套标规则</div>
+<div class="flow-step">步骤 9：查询 <code>tlm_qrcode_rule</code> 获取套标规则主表（含最大包装级别、包装比例、各级规则 JSON）</div>
+<div class="flow-step">步骤 10：解析 <code>tlm_qrcode_rule_level</code> JSON，获取各级（1级内码、2级外码）的链接前缀和规则明细</div>
+<div class="flow-step">步骤 11：分别生成 <strong>1级码池（内码/瓶）</strong>和<strong>2级码池（外码/箱）</strong></div>
+<div class="flow-step">步骤 12：根据 <code>package_percent</code> 比例计算配对数量（如 <code>1:10</code> 表示 1 箱装 10 瓶）</div>
+<div class="flow-step">步骤 13：使用<strong>栈（Stack）弹出</strong>方式，将外码与对应数量的内码进行配对组装</div>
+<div class="flow-step">步骤 14：根据 <code>format_rule</code> 格式化输出文本行（支持仙津/纽奶乐等多种格式）</div>
+
+<div class="note">
+    <strong>核心算法位置：</strong><code>mq.service\mt.qrcode.factory\factory\GenerateCodeTlmFactory.cs</code> → <code>Build()</code> 方法<br>
+    <strong>生码器位置：</strong><code>mq.service\mt.qrcode.factory\factory\GenerateCodeTlm.cs</code><br>
+    <strong>抽象算法位置：</strong><code>mq.service\mt.qrcode.factory\factory\AbsGenerateCode.cs</code>
+</div>
+
+<h3>阶段三：文件处理与上传</h3>
+
+<div class="flow-step">步骤 15：将组装好的套标码列表写入 TXT 文件</div>
+<div class="flow-step">步骤 16：若 <code>encryption_flag = 0</code>，调用加密逻辑对文件加密</div>
+<div class="flow-step">步骤 17：将 TXT（或加密后的文件）压缩为 ZIP</div>
+<div class="flow-step">步骤 18：通过 FTP 上传 ZIP 文件到文件服务器（<strong>失败会重试 3 次</strong>，每次延时递增）</div>
+<div class="flow-step">步骤 19：上传成功后删除本地临时文件</div>
+
+<div class="note">
+    <strong>文件处理位置：</strong><code>mq.service\mt.qrcode.factory\factory\FtpFileFactory.cs</code> → <code>UploadTlm()</code> 方法<br>
+    <strong>重试逻辑：</strong>套标上传失败时延时 <code>i × 2</code> 秒后重试，最多重试 3 次。
+</div>
+
+<h3>阶段四：发送写库 MQ 消息</h3>
+
+<div class="flow-step">步骤 20：将套标码按 <strong>2000 条/组</strong>进行分组</div>
+<div class="flow-step">步骤 21：按 <code>format_rule</code> 解析每行文本，提取 <code>qrcode</code>（内码）和 <code>qrcode_parent</code>（外码）</div>
+<div class="flow-step">步骤 22：计算每条内码的 hashId，决定写入哪张分表</div>
+<div class="flow-step">步骤 23：组装批量 INSERT SQL，发送到 <code>insertcode_tlm</code> 队列</div>
+
+<div class="note">
+    <strong>分表策略：</strong><code>tableSuffix = Abs(hashId % tables_qrcode_build_tlm) + 1</code><br>
+    <strong>表名格式：</strong><code>tlm_qrcode_order_build_1</code> ~ <code>tlm_qrcode_order_build_N</code><br>
+    <strong>父子关系：</strong>内码存入 <code>qrcode</code> 字段，外码存入 <code>qrcode_parent</code> 字段
+</div>
+
+<h3>阶段五：批量写入数据库</h3>
+
+<div class="flow-step">步骤 24：<code>BuildcodeTlmWriteDBService</code> 消费 <code>insertcode_tlm</code> 队列消息</div>
+<div class="flow-step">步骤 25：执行批量 INSERT，将套标码数据（含父子关系）写入对应分表</div>
+<div class="flow-step">步骤 26：记录生码任务完成状态</div>
+
+<div class="note">
+    <strong>写库消费者位置：</strong><code>mq.service\mq.service.buildcode\BuildcodeTlmWriteDBService.cs</code>
+</div>
+
+<h3>阶段六：状态更新</h3>
+
+<div class="flow-step">步骤 27：文件上传成功后，更新套标预生码订单状态为 <strong>2（已生码）</strong></div>
+<div class="flow-step">步骤 28：记录 ZIP 文件路径到 <code>fileName</code> 字段</div>
+<div class="flow-step">步骤 29：用户后续可通过"下载码包"接口获取 FTP 上的 ZIP 文件</div>
+
+<h2>三、套标核心概念说明</h2>
+
+<h3>1. 包装级别与比例</h3>
+<table>
+    <tr>
+        <th>概念</th>
+        <th>说明</th>
+    </tr>
+    <tr>
+        <td>1级码（内码）</td>
+        <td>最小包装单位，如<strong>瓶码</strong>，作为子码（<code>qrcode</code>）</td>
+    </tr>
+    <tr>
+        <td>2级码（外码）</td>
+        <td>上级包装单位，如<strong>箱码/盒码</strong>，作为父码（<code>qrcode_parent</code>）</td>
+    </tr>
+    <tr>
+        <td><code>package_percent</code></td>
+        <td>包装比例，格式如 <code>1:10</code>，表示 1 个外码对应 10 个内码（1箱装10瓶）</td>
+    </tr>
+    <tr>
+        <td>数量计算</td>
+        <td>外码数量 = 订单数量；内码数量 = 订单数量 × 比例第二段</td>
+    </tr>
+</table>
+
+<div class="note">
+    <strong>限制：</strong>当前套标代码<strong>最多支持 2 级</strong>（瓶-箱）。若配置 3 级及以上，会在 <code>GenerateCodeTlmFactory</code> 中抛出异常：<code>"暂不支持3级套标生码！"</code>
+</div>
+
+<h3>2. 三种输出格式（format_rule）</h3>
+<table>
+    <tr>
+        <th>format_rule</th>
+        <th>格式说明</th>
+        <th>示例</th>
+        <th>客户</th>
+    </tr>
+    <tr>
+        <td>0</td>
+        <td>内码URL+内码,外码（外码不带URL）</td>
+        <td><code>https://xj85.cc/210285H697V8BJ1Q,210285LLBY8K</code></td>
+        <td>仙津</td>
+    </tr>
+    <tr>
+        <td>1</td>
+        <td>内码URL+内码,外码URL+外码</td>
+        <td><code>https://a.com/3a6ag5287nj109guy78q,https://b.com/3a130511569h1f5s</code></td>
+        <td>—</td>
+    </tr>
+    <tr>
+        <td>2</td>
+        <td>外码,外码URL+外码,内码,内码URL+内码</td>
+        <td><code>BOX001,https://b.com/BOX001,BOT001,https://a.com/BOT001</code></td>
+        <td>纽奶乐</td>
+    </tr>
+</table>
+
+<h3>3. 内外码配对算法（栈弹出）</h3>
+<pre>
+// 生成1级码池（瓶）和2级码池（箱），分别压入两个 Stack
+Stack stackP1 = new Stack(); // 内码（瓶）
+Stack stackP2 = new Stack(); // 外码（箱）
+
+// 配对组装：1个箱码配 N 个瓶码（N = package_percent 第二段）
+while (parentCodes.Count > 0) {
+    string boxCode = parentCodes.Pop();  // 弹出一个箱码
+    int caseCodeCalc = 0;
+    while (caseCodeCalc < ipercent) {    // iperecnt = 10（1箱10瓶）
+        string caseCode = chidCodes.Pop(); // 弹出一个瓶码
+        // 按 format_rule 组装成一行文本
+        tlmCodes.Add(codePrefix + caseCode + "," + boxCode);
+        caseCodeCalc++;
+    }
+}
+</pre>
+
+<h2>四、状态流转图</h2>
+
+<table>
+    <tr>
+        <th>状态值</th>
+        <th>状态名称</th>
+        <th>触发条件</th>
+    </tr>
+    <tr>
+        <td>0</td>
+        <td>未生码</td>
+        <td>新建套标预生码订单后的初始状态</td>
+    </tr>
+    <tr style="background-color:#d5f5e3;">
+        <td>1</td>
+        <td><strong>生码中</strong></td>
+        <td>用户点击生码后，MQ 消息已发送到 buildcode_tlm</td>
+    </tr>
+    <tr style="background-color:#d6eaf8;">
+        <td>2</td>
+        <td><strong>已生码</strong></td>
+        <td>MQ 消费者生码成功，文件上传完成</td>
+    </tr>
+    <tr>
+        <td>3</td>
+        <td>已下载</td>
+        <td>用户下载码包后更新</td>
+    </tr>
+    <tr class="flow-error">
+        <td>8</td>
+        <td>生码失败</td>
+        <td>生码过程出现异常（MQ 发送失败/算法异常/上传失败/规则缺失）</td>
+    </tr>
+    <tr>
+        <td>9</td>
+        <td>已关闭</td>
+        <td>人工关闭未生码的订单</td>
+    </tr>
+</table>
+
+<div class="box">
+    <strong>状态流转路径：</strong><br>
+    <code>0(未生码)</code> <span class="arrow">→</span> <code>1(生码中)</code> <span class="arrow">→</span> <code>2(已生码)</code> <span class="arrow">→</span> <code>3(已下载)</code><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="arrow">↘</span> <code>8(生码失败)</code> <span class="arrow">←</span> 异常时
+</div>
+
+<h2>五、核心代码文件索引</h2>
+
+<table>
+    <tr>
+        <th>模块</th>
+        <th>文件路径</th>
+        <th>说明</th>
+    </tr>
+    <tr>
+        <td>MQ 消费者（文件）</td>
+        <td><code>mq.service\mq.service.buildcode\BuildcodeTlmWriteFileService.cs</code></td>
+        <td>消费 buildcode_tlm 队列，执行套标生码全流程</td>
+    </tr>
+    <tr>
+        <td>MQ 消费者（写库）</td>
+        <td><code>mq.service\mq.service.buildcode\BuildcodeTlmWriteDBService.cs</code></td>
+        <td>消费 insertcode_tlm 队列，批量写入套标分表</td>
+    </tr>
+    <tr>
+        <td rowspan="3">套标生码工厂</td>
+        <td><code>mq.service\mt.qrcode.factory\factory\GenerateCodeTlmFactory.cs</code></td>
+        <td>套标主流程组装（Build 方法）：双码池生成 + 栈配对 + FTP上传</td>
+    </tr>
+    <tr>
+        <td><code>mq.service\mt.qrcode.factory\factory\GenerateCodeTlm.cs</code></td>
+        <td>套标订单加载、套标规则获取、自增 ID 管理、状态回调</td>
+    </tr>
+    <tr>
+        <td><code>mq.service\mt.qrcode.factory\factory\AbsGenerateCode.cs</code></td>
+        <td>码生成核心算法（模版替换、快速生码、36进制转换）</td>
+    </tr>
+    <tr>
+        <td>文件处理</td>
+        <td><code>mq.service\mt.qrcode.factory\factory\FtpFileFactory.cs</code></td>
+        <td>写 TXT、ZIP 压缩、FTP 上传（含 UploadTlm 方法）</td>
+    </tr>
+    <tr>
+        <td>数据库发送</td>
+        <td><code>mq.service\mt.qrcode.factory\factory\GenerateCodeTlmRabbitMq.cs</code></td>
+        <td>解析 format_rule 提取父子码，组装 INSERT SQL，发送到 insertcode_tlm</td>
+    </tr>
+    <tr>
+        <td>程序入口</td>
+        <td><code>mq.service\mq.service.buildcode\Program.cs</code></td>
+        <td>根据 appsettings.json 中 tlm=true 决定是否启动套标服务</td>
+    </tr>
+</table>
+
+<h2>六、数据表说明</h2>
+
+<table>
+    <tr>
+        <th>表名</th>
+        <th>用途</th>
+    </tr>
+    <tr>
+        <td><code>qrcode_order_tlm</code></td>
+        <td>套标预生码主表（订单号、产品、数量、状态、套标规则 ID、文件名）</td>
+    </tr>
+    <tr>
+        <td><code>tlm_qrcode_order_build</code></td>
+        <td>套标生码结果主表（单量小时使用）</td>
+    </tr>
+    <tr>
+        <td><code>tlm_qrcode_order_build_1</code> ~ <code>tlm_qrcode_order_build_N</code></td>
+        <td>套标生码结果分表（根据 hash 值分表存储）</td>
+    </tr>
+    <tr>
+        <td><code>tlm_qrcode_rule</code></td>
+        <td>套标规则主表（规则名称、产品、包装比例、最大级别、各级规则 JSON）</td>
+    </tr>
+    <tr>
+        <td><code>tlm_qrcode_rule_increment</code></td>
+        <td>套标自增序号记录（按规则 ID + 包装级别 + 日期记录当天最大 INC 值）</td>
+    </tr>
+</table>
+
+<h2>七、调用链总结</h2>
+
+<pre>
+【前端】
+   │
+   ▼ POST 套标生码接口
+【套标订单 Controller】
+   │
+   ▼ 发送 MQ
+【RabbitMQ: buildcode_tlm 队列】
+   │
+   ▼ 消费（需 tlm=true 才启动）
+【BuildcodeTlmWriteFileService】 ReadMessage()
+   │
+   ├─▶ 【GenerateCodeTlm】 获取套标订单 + 套标规则
+   │
+   ├─▶ 【GenerateCodeTlmFactory】 Build()
+   │        ├─▶ GenerateCodeSpeed(ruleId, 1)  ← 生成1级码池（内码/瓶）
+   │        ├─▶ GenerateCodeSpeed(ruleId, 2)  ← 生成2级码池（外码/箱）
+   │        ├─▶ GenerateCodeTlmSpeed()        ← 栈弹出配对组装（1箱N瓶）
+   │        ├─▶ FtpFileFactory.UploadTlm()    ← 写文件/ZIP/FTP（失败重试3次）
+   │        └─▶ GenerateCodeTlmRabbitMq.SendTlm() ← 发送到 insertcode_tlm MQ
+   │
+   └─▶ 更新状态 → 2(已生码)
+
+【RabbitMQ: insertcode_tlm 队列】
+   │
+   ▼ 消费
+【BuildcodeTlmWriteDBService】 HandleMessage()
+   │
+   ▼ 执行批量 INSERT
+【MySQL: tlm_qrcode_order_build_*】 分表存储（含 qrcode + qrcode_parent 父子关系）
+</pre>
+
+<div class="note">
+    <strong>单码 vs 套码对比：</strong>
+    <table>
+        <tr><th>维度</th><th>单码</th><th>套码</th></tr>
+        <tr><td>MQ队列</td><td>buildcode / insertcode</td><td>buildcode_tlm / insertcode_tlm</td></tr>
+        <tr><td>产出物</td><td>单个追溯码（可能带营销码）</td><td>内码+外码配对（带父子关系）</td></tr>
+        <tr><td>生码器</td><td>GenerateCode</td><td>GenerateCodeTlm</td></tr>
+        <tr><td>工厂</td><td>GenerateCodeFactory</td><td>GenerateCodeTlmFactory</td></tr>
+        <tr><td>存储表</td><td>qrcode_order_build_*</td><td>tlm_qrcode_order_build_*</td></tr>
+        <tr><td>配对逻辑</td><td>无</td><td>栈弹出，按 package_percent 比例组装</td></tr>
+        <tr><td>启动开关</td><td>始终启动</td><td>仅当 tlm=true 时启动</td></tr>
+    </table>
+</div>
+
+<div class="note">
+    <strong>提示：</strong>本 HTML 文档可直接用 Microsoft Word 打开，打开后选择"文件 → 另存为"即可保存为 .docx 格式。
+</div>
+
+</body>
+</html>

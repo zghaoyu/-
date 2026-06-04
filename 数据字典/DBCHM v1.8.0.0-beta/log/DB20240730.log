@@ -1,0 +1,33 @@
+﻿Id：199d3a95-7836-463f-89dc-e03bc49cb5eb
+
+LogName：DB
+
+Level：Error
+
+Developer：SysDefault
+
+Detail：异常信息1：Number：1142
+
+ErrorCode：-2147467259
+
+Message：ALTER command denied to user 'abc'@'10.1.22.21' for table 'jiekesi_qrcode'
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：Int32 ExecSql(System.String, System.Object)
+
+StackTrace：   在 MJTop.Data.DB.ExecSql(String strSql, Object parameters)
+   在 MJTop.Data.DatabaseInfo.MySqlDBInfo.SetTableComment(String tableName, String comment)
+
+HelpLink：
+
+Source：MJTop.Data
+
+HResult：-2147467259
+
+标记信息：ALTER TABLE `jiekesi_qrcode` COMMENT='';
+
+CreateTime：2024/7/30 星期二 14:34:28
+----------------------------------------------------------------------------------------------------

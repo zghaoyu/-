@@ -1,0 +1,3 @@
+中间件在服务器/usr/local/opt/apache-shardingsphere-4.1.0-sharding-proxy-bin/conf
+
+含帐号密码

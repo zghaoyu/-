@@ -1,0 +1,160 @@
+﻿Id：afac482f-654f-41c1-b842-a6cc7c26f81d
+
+LogName：查询存储过程报错
+
+Level：Error
+
+Developer：SysDefault
+
+Detail：异常信息1：Errors：DDTek.Oracle.OracleErrorCollection
+
+Message：[1489] ORA-01489: 字符串连接的结果过长
+
+
+Number：1489
+
+ErrorPosition：0
+
+SQLState：HY000
+
+ErrorCode：-2147467259
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：System.Collections.Specialized.NameValueCollection ReadNameValues(System.String, System.Object)
+
+StackTrace：   在 MJTop.Data.DB.ReadNameValues(String strSql, Object parameters)
+   在 MJTop.Data.DatabaseInfo.OracleDBInfo.Refresh()
+
+HelpLink：
+
+Source：MJTop.Data
+
+HResult：-2147467259
+
+标记信息：Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production;select * from (SELECT name,xmlagg(xmlparse(content text||' ' wellformed) order by line asc).getclobval() text FROM all_source where OWNER = 'SYSTEM' group by name ) order by name asc
+
+CreateTime：2024/9/11 星期三 13:23:55
+----------------------------------------------------------------------------------------------------
+Id：1884bd79-7c7f-4979-b16b-4ea552bf1276
+
+LogName：查询存储过程报错
+
+Level：Error
+
+Developer：SysDefault
+
+Detail：异常信息1：Errors：DDTek.Oracle.OracleErrorCollection
+
+Message：[1489] ORA-01489: 字符串连接的结果过长
+
+
+Number：1489
+
+ErrorPosition：0
+
+SQLState：HY000
+
+ErrorCode：-2147467259
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：System.Collections.Specialized.NameValueCollection ReadNameValues(System.String, System.Object)
+
+StackTrace：   在 MJTop.Data.DB.ReadNameValues(String strSql, Object parameters)
+   在 MJTop.Data.DatabaseInfo.OracleDBInfo.Refresh()
+
+HelpLink：
+
+Source：MJTop.Data
+
+HResult：-2147467259
+
+标记信息：Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production;select * from (SELECT name,xmlagg(xmlparse(content text||' ' wellformed) order by line asc).getclobval() text FROM all_source where OWNER = 'SYSTEM' group by name ) order by name asc
+
+CreateTime：2024/9/11 星期三 13:41:01
+----------------------------------------------------------------------------------------------------
+Id：a67effaf-74f8-4070-a73b-96cc61deade3
+
+LogName：查询存储过程报错
+
+Level：Error
+
+Developer：SysDefault
+
+Detail：异常信息1：Errors：DDTek.Oracle.OracleErrorCollection
+
+Message：[1489] ORA-01489: 字符串连接的结果过长
+
+
+Number：1489
+
+ErrorPosition：0
+
+SQLState：HY000
+
+ErrorCode：-2147467259
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：System.Collections.Specialized.NameValueCollection ReadNameValues(System.String, System.Object)
+
+StackTrace：   在 MJTop.Data.DB.ReadNameValues(String strSql, Object parameters)
+   在 MJTop.Data.DatabaseInfo.OracleDBInfo.Refresh()
+
+HelpLink：
+
+Source：MJTop.Data
+
+HResult：-2147467259
+
+标记信息：Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production;select * from (SELECT name,xmlagg(xmlparse(content text||' ' wellformed) order by line asc).getclobval() text FROM all_source where OWNER = 'SYSTEM' group by name ) order by name asc
+
+CreateTime：2024/9/11 星期三 13:52:54
+----------------------------------------------------------------------------------------------------
+Id：a900578d-2146-4186-ae2d-1f2ff0016a23
+
+LogName：查询存储过程报错
+
+Level：Error
+
+Developer：SysDefault
+
+Detail：异常信息1：Errors：DDTek.Oracle.OracleErrorCollection
+
+Message：[1489] ORA-01489: 字符串连接的结果过长
+
+
+Number：1489
+
+ErrorPosition：0
+
+SQLState：HY000
+
+ErrorCode：-2147467259
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：System.Collections.Specialized.NameValueCollection ReadNameValues(System.String, System.Object)
+
+StackTrace：   在 MJTop.Data.DB.ReadNameValues(String strSql, Object parameters)
+   在 MJTop.Data.DatabaseInfo.OracleDBInfo.Refresh()
+
+HelpLink：
+
+Source：MJTop.Data
+
+HResult：-2147467259
+
+标记信息：Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production;select * from (SELECT name,xmlagg(xmlparse(content text||' ' wellformed) order by line asc).getclobval() text FROM all_source where OWNER = 'SYSTEM' group by name ) order by name asc
+
+CreateTime：2024/9/11 星期三 13:53:49
+----------------------------------------------------------------------------------------------------

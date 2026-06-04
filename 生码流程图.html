@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>生码处理完整流程图</title>
+    <style>
+        body { font-family: "Microsoft YaHei", "SimSun", sans-serif; margin: 40px; line-height: 1.8; color: #333; }
+        h1 { color: #1a5276; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+        h2 { color: #2874a6; border-left: 5px solid #3498db; padding-left: 15px; margin-top: 30px; }
+        h3 { color: #2e86c1; margin-top: 25px; }
+        table { border-collapse: collapse; width: 100%; margin: 15px 0; }
+        th, td { border: 1px solid #bbb; padding: 10px; text-align: left; }
+        th { background-color: #3498db; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+        pre { background-color: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; font-size: 13px; }
+        code { background-color: #eef; padding: 2px 6px; border-radius: 3px; font-size: 13px; }
+        .arrow { color: #e74c3c; font-weight: bold; }
+        .note { background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin: 15px 0; }
+        .box { border: 2px solid #3498db; padding: 15px; border-radius: 8px; margin: 15px 0; background-color: #ebf5fb; }
+        .flow-step { background-color: #d5f5e3; padding: 8px 12px; margin: 5px 0; border-radius: 4px; border-left: 4px solid #27ae60; }
+        .flow-error { background-color: #fadbd8; padding: 8px 12px; margin: 5px 0; border-radius: 4px; border-left: 4px solid #e74c3c; }
+    </style>
+</head>
+<body>
+
+<h1>生码处理完整流程图</h1>
+
+<div class="note">
+    <strong>文档说明：</strong>本文档描述了二维码生码系统的完整业务流程，包括 Web API 请求、MQ 消息队列处理、生码算法、文件加密、FTP 上传及数据库分表写入等核心环节。
+</div>
+
+<h2>一、整体架构图</h2>
+
+<div class="box">
+    <strong>架构模式：</strong>异步消息队列（RabbitMQ）解耦生码运算与 Web 请求
+</div>
+
+<table>
+    <tr>
+        <th>层级</th>
+        <th>组件</th>
+        <th>职责</th>
+    </tr>
+    <tr>
+        <td>Web 层</td>
+        <td>QrcodeOrderController</td>
+        <td>接收生码请求，校验参数，发送 MQ 消息</td>
+    </tr>
+    <tr>
+        <td>消息队列</td>
+        <td>RabbitMQ</td>
+        <td>buildcode 队列（触发生码）、insertcode 队列（触发写库）</td>
+    </tr>
+    <tr>
+        <td>消费者服务</td>
+        <td>mq.service.buildcode</td>
+        <td>后台常驻服务，消费 MQ 执行实际生码与写库</td>
+    </tr>
+    <tr>
+        <td>生码工厂</td>
+        <td>mt.qrcode.factory</td>
+        <td>生码算法、文件处理、规则解析</td>
+    </tr>
+    <tr>
+        <td>存储层</td>
+        <td>MySQL + FTP</td>
+        <td>分表存储码数据，FTP 存储加密 ZIP 码包</td>
+    </tr>
+</table>
+
+<h2>二、完整业务流程</h2>
+
+<h3>阶段一：Web API 接收生码请求</h3>
+
+<div class="flow-step">步骤 1：用户/Web 前台调用 <code>POST /api/produce/qrcode/build</code>，传入预生码 ID</div>
+<div class="flow-step">步骤 2：校验预生码订单是否存在、数量是否大于 0</div>
+<div class="flow-step">步骤 3：校验订单状态（不能是已关闭/生码中/已生码）</div>
+<div class="flow-step">步骤 4：检查当天生码次数（同一规则 ID 当天最多生码 9 次）</div>
+<div class="flow-step">步骤 5：更新订单状态为 <strong>1（生码中）</strong></div>
+<div class="flow-step">步骤 6：组装 MQ 消息，发送到 <code>buildcode</code> 队列</div>
+<div class="flow-step">步骤 7：返回前端"生码开始"</div>
+
+<div class="note">
+    <strong>代码位置：</strong><code>api.produce\Controllers\QrcodeOrderController.cs</code> → <code>BuildCode()</code> 方法（第 560 行）
+</div>
+
+<h3>阶段二：MQ 消费者执行生码（核心）</h3>
+
+<div class="flow-step">步骤 8：<code>BuildcodeWriteFileService</code> 消费 <code>buildcode</code> 队列消息</div>
+<div class="flow-step">步骤 9：实例化 <code>GenerateCode</code>，获取预生码订单信息及生码规则</div>
+<div class="flow-step">步骤 10：查询 <code>qrcode_rule_detail</code> 获取规则明细（日期/企业编码/版本/包装级别/产品简码/自增/自定义）</div>
+<div class="flow-step">步骤 11：获取当天最大自增序号（INC），+1 后作为本次自增起始值</div>
+<div class="flow-step">步骤 12：按规则拼接生成二维码字符串</div>
+<div class="flow-step">步骤 13：若配置需要营销码，生成 4 位随机数字/字母作为营销码</div>
+
+<div class="note">
+    <strong>核心算法位置：</strong><code>mq.service\mt.qrcode.factory\factory\AbsGenerateCode.cs</code><br>
+    <strong>主流程位置：</strong><code>mq.service\mt.qrcode.factory\factory\GenerateCodeFactory.cs</code> → <code>Build()</code> 方法
+</div>
+
+<h3>阶段三：文件处理与上传</h3>
+
+<div class="flow-step">步骤 14：将生成的码列表写入 TXT 文件（格式：<code>前缀 + 二维码 + "," + 营销码</code>）</div>
+<div class="flow-step">步骤 15：若 <code>encryption_flag = 0</code>，调用 C++ 动态库 <code>CryptoPro.so</code> 对文件加密</div>
+<div class="flow-step">步骤 16：将 TXT（或加密后的 ENC 文件）压缩为 ZIP</div>
+<div class="flow-step">步骤 17：通过 FTP 上传 ZIP 文件到文件服务器</div>
+<div class="flow-step">步骤 18：上传成功后删除本地临时文件</div>
+
+<div class="note">
+    <strong>文件处理位置：</strong><code>mq.service\mt.qrcode.factory\factory\FtpFileFactory.cs</code>
+</div>
+
+<h3>阶段四：发送写库 MQ 消息</h3>
+
+<div class="flow-step">步骤 19：将生成的码按 <strong>2000 条/组</strong>进行分组</div>
+<div class="flow-step">步骤 20：计算每条码的 hashId，决定写入哪张分表</div>
+<div class="flow-step">步骤 21：组装批量 INSERT SQL，发送到 <code>insertcode</code> 队列</div>
+
+<div class="note">
+    <strong>分表策略：</strong><code>tableSuffix = Abs(hashId % tables_qrcodeBuild) + 1</code><br>
+    <strong>表名格式：</strong><code>qrcode_order_build_1</code> ~ <code>qrcode_order_build_N</code>
+</div>
+
+<h3>阶段五：批量写入数据库</h3>
+
+<div class="flow-step">步骤 22：<code>BuildcodeWriteDBService</code> 消费 <code>insertcode</code> 队列消息</div>
+<div class="flow-step">步骤 23：执行批量 INSERT，将码数据写入对应分表</div>
+<div class="flow-step">步骤 24：记录生码任务完成状态（<code>qrcode_order_build_task</code> 任务表）</div>
+
+<div class="note">
+    <strong>写库消费者位置：</strong><code>mq.service\mq.service.buildcode\BuildcodeWriteDBService.cs</code>
+</div>
+
+<h3>阶段六：状态更新</h3>
+
+<div class="flow-step">步骤 25：文件上传成功后，更新预生码订单状态为 <strong>2（已生码）</strong></div>
+<div class="flow-step">步骤 26：记录 ZIP 文件路径到 <code>qrcode_path</code> 字段</div>
+<div class="flow-step">步骤 27：用户后续可通过"下载码包"接口获取 FTP 上的 ZIP 文件</div>
+
+<h2>三、状态流转图</h2>
+
+<table>
+    <tr>
+        <th>状态值</th>
+        <th>状态名称</th>
+        <th>触发条件</th>
+    </tr>
+    <tr>
+        <td>0</td>
+        <td>未生码</td>
+        <td>新建预生码订单后的初始状态</td>
+    </tr>
+    <tr style="background-color:#d5f5e3;">
+        <td>1</td>
+        <td><strong>生码中</strong></td>
+        <td>用户点击生码后，MQ 消息已发送</td>
+    </tr>
+    <tr style="background-color:#d6eaf8;">
+        <td>2</td>
+        <td><strong>已生码</strong></td>
+        <td>MQ 消费者生码成功，文件上传完成</td>
+    </tr>
+    <tr>
+        <td>3</td>
+        <td>已下载</td>
+        <td>用户下载码包后更新</td>
+    </tr>
+    <tr>
+        <td>4</td>
+        <td>下载中</td>
+        <td>用户点击下载，数据正在传输</td>
+    </tr>
+    <tr class="flow-error">
+        <td>8</td>
+        <td>生码失败</td>
+        <td>生码过程出现异常（MQ 发送失败/算法异常/上传失败）</td>
+    </tr>
+    <tr>
+        <td>9</td>
+        <td>已关闭</td>
+        <td>人工关闭未生码的订单</td>
+    </tr>
+</table>
+
+<div class="box">
+    <strong>状态流转路径：</strong><br>
+    <code>0(未生码)</code> <span class="arrow">→</span> <code>1(生码中)</code> <span class="arrow">→</span> <code>2(已生码)</code> <span class="arrow">→</span> <code>3(已下载)</code><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="arrow">↘</span> <code>8(生码失败)</code> <span class="arrow">←</span> 异常时
+</div>
+
+<h2>四、核心代码文件索引</h2>
+
+<table>
+    <tr>
+        <th>模块</th>
+        <th>文件路径</th>
+        <th>说明</th>
+    </tr>
+    <tr>
+        <td>Web API</td>
+        <td><code>api.produce\Controllers\QrcodeOrderController.cs</code></td>
+        <td>生码请求入口，BuildCode 方法</td>
+    </tr>
+    <tr>
+        <td>业务逻辑</td>
+        <td><code>api.service.produce\QrcodeOrderService.cs</code></td>
+        <td>预生码订单 CRUD 及状态更新</td>
+    </tr>
+    <tr>
+        <td rowspan="2">MQ 消费者</td>
+        <td><code>mq.service\mq.service.buildcode\BuildcodeWriteFileService.cs</code></td>
+        <td>消费 buildcode 队列，执行生码</td>
+    </tr>
+    <tr>
+        <td><code>mq.service\mq.service.buildcode\BuildcodeWriteDBService.cs</code></td>
+        <td>消费 insertcode 队列，批量写库</td>
+    </tr>
+    <tr>
+        <td rowspan="3">生码工厂</td>
+        <td><code>mq.service\mt.qrcode.factory\factory\GenerateCodeFactory.cs</code></td>
+        <td>生码主流程组装（Build 方法）</td>
+    </tr>
+    <tr>
+        <td><code>mq.service\mt.qrcode.factory\factory\GenerateCode.cs</code></td>
+        <td>规则获取、自增 ID 管理、状态回调</td>
+    </tr>
+    <tr>
+        <td><code>mq.service\mt.qrcode.factory\factory\AbsGenerateCode.cs</code></td>
+        <td>码生成核心算法（日期拼接/自增/随机/自定义）</td>
+    </tr>
+    <tr>
+        <td>文件处理</td>
+        <td><code>mq.service\mt.qrcode.factory\factory\FtpFileFactory.cs</code></td>
+        <td>写 TXT、C++ 加密、ZIP 压缩、FTP 上传</td>
+    </tr>
+    <tr>
+        <td>数据库发送</td>
+        <td><code>mq.service\mt.qrcode.factory\factory\GenerateCodeRabbitMq.cs</code></td>
+        <td>组装 INSERT SQL，发送到 insertcode 队列</td>
+    </tr>
+    <tr>
+        <td>状态枚举</td>
+        <td><code>api.domain.produce\enums\CodeBuildStatus.cs</code></td>
+        <td>生码状态定义（0~9）</td>
+    </tr>
+</table>
+
+<h2>五、数据表说明</h2>
+
+<table>
+    <tr>
+        <th>表名</th>
+        <th>用途</th>
+    </tr>
+    <tr>
+        <td><code>qrcode_order</code></td>
+        <td>预生码主表（订单号、产品、数量、状态、规则 ID、文件路径）</td>
+    </tr>
+    <tr>
+        <td><code>qrcode_order_build</code></td>
+        <td>生码结果主表（单量小时使用）</td>
+    </tr>
+    <tr>
+        <td><code>qrcode_order_build_1</code> ~ <code>qrcode_order_build_N</code></td>
+        <td>生码结果分表（根据 hash 值分表存储）</td>
+    </tr>
+    <tr>
+        <td><code>qrcode_rule</code></td>
+        <td>生码规则主表（规则名称、关联产品、链接）</td>
+    </tr>
+    <tr>
+        <td><code>qrcode_rule_detail</code></td>
+        <td>生码规则明细（日期/企业码/版本/自增等分段配置）</td>
+    </tr>
+    <tr>
+        <td><code>qrcode_rule_increment</code></td>
+        <td>自增序号记录（按规则 ID + 日期记录当天最大 INC 值）</td>
+    </tr>
+    <tr>
+        <td><code>qrcode_order_build_task</code></td>
+        <td>生码任务记录（记录每组写入进度）</td>
+    </tr>
+</table>
+
+<h2>六、调用链总结</h2>
+
+<pre>
+【前端】
+   │
+   ▼ POST /api/produce/qrcode/build
+【QrcodeOrderController】 BuildCode()
+   │
+   ▼ 发送 MQ
+【RabbitMQ: buildcode 队列】
+   │
+   ▼ 消费
+【BuildcodeWriteFileService】 HandleMessage()
+   │
+   ├─▶ 【GenerateCode】 获取订单 + 规则
+   │
+   ├─▶ 【GenerateCodeFactory】 Build()
+   │        ├─▶ GenerateCode()      ← 按规则拼接生成码
+   │        ├─▶ FtpFileFactory.Upload()  ← 写文件/加密/ZIP/FTP
+   │        └─▶ GenerateCodeRabbitMq.Send() ← 发送 insertcode MQ
+   │
+   └─▶ 更新状态 → 2(已生码)
+
+【RabbitMQ: insertcode 队列】
+   │
+   ▼ 消费
+【BuildcodeWriteDBService】 HandleMessage()
+   │
+   ▼ 执行批量 INSERT
+【MySQL: qrcode_order_build_*】 分表存储
+</pre>
+
+<div class="note">
+    <strong>提示：</strong>本 HTML 文档可直接用 Microsoft Word 打开，打开后选择"文件 → 另存为"即可保存为 .docx 格式。
+</div>
+
+</body>
+</html>

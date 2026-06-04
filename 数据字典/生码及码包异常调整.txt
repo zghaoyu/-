@@ -1,0 +1,10 @@
+select * from tlm_qrcode_order where tlm_id='29' LIMIT 300 --套标码,生码订单号 TY20240613160747
+
+select * from tlm_qrcode_order where orderno in ('TY20240624130727','TY20240613160747')  LIMIT 300
+
+update tlm_qrcode_order set status='2' where orderno in ('TY20240624130727')  非套标码
+delete from  tlm_qrcode_order where orderno in ('TY20240624130727')
+
+select * from tlm_qrcode_order_build_1  where orderno='TY20240624130727' LIMIT 300  --套标码生码明细
+
+delete from tlm_qrcode_order_build_30  where orderno='TY20240624130727' LIMIT 300

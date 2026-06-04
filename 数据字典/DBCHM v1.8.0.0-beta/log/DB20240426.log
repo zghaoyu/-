@@ -1,0 +1,33 @@
+﻿Id：e46de355-7ad0-485f-b0d0-d23a3e863fab
+
+LogName：DB
+
+Level：Error
+
+Developer：SysDefault
+
+Detail：异常信息1：Number：1142
+
+ErrorCode：-2147467259
+
+Message：ALTER command denied to user 'abc'@'10.1.6.142' for table 'factory'
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：Int32 ExecSql(System.String, System.Object)
+
+StackTrace：   在 MJTop.Data.DB.ExecSql(String strSql, Object parameters)
+   在 MJTop.Data.DatabaseInfo.MySqlDBInfo.SetTableComment(String tableName, String comment)
+
+HelpLink：
+
+Source：MJTop.Data
+
+HResult：-2147467259
+
+标记信息：ALTER TABLE `factory` COMMENT='';
+
+CreateTime：2024/4/26 星期五 15:38:46
+----------------------------------------------------------------------------------------------------

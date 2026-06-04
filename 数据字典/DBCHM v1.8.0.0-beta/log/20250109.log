@@ -1,0 +1,36 @@
+Id：560d36fe-80d9-44f2-8a02-80e587b90e95
+
+LogName：Application_ThreadException
+
+Level：Error
+
+Developer：MJ
+
+Detail：异常信息1：Message：SQL0035N  The file "D:\atiptop\work-file1\19弥特一瓶一码接口与鼎捷\数据字典\DBCHM v1.8.0.0-beta\clidriver\msg\en_US\db2nmp.xml" cannot be opened.
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：Void .ctor(System.Globalization.CultureInfo, System.String, System.String)
+
+StackTrace：   在 IBM.Data.DB2.DB2Resource..ctor(CultureInfo cultureInfo, String szResFileName, String szMsgPath)
+   在 IBM.Data.DB2.DB2Resources.GetResource(CultureInfo cultureInfo)
+   在 IBM.Data.DB2.DB2Exception.get_Message()
+   在 DBCHM.DBForm.BtnTestConnect_Click(Object sender, EventArgs e)
+   在 System.Windows.Forms.Control.OnClick(EventArgs e)
+   在 System.Windows.Forms.Button.OnMouseUp(MouseEventArgs mevent)
+   在 System.Windows.Forms.Control.WmMouseUp(Message& m, MouseButtons button, Int32 clicks)
+   在 System.Windows.Forms.Control.WndProc(Message& m)
+   在 System.Windows.Forms.ButtonBase.WndProc(Message& m)
+   在 System.Windows.Forms.Button.WndProc(Message& m)
+   在 System.Windows.Forms.NativeWindow.Callback(IntPtr hWnd, Int32 msg, IntPtr wparam, IntPtr lparam)
+
+HelpLink：
+
+Source：IBM.Data.DB2
+
+HResult：-2146232800
+
+Added：2025/1/9 星期四 13:25:25
+----------------------------------------------------------------------------------------------------

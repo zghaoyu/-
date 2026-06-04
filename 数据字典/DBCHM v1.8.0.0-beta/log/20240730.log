@@ -1,0 +1,28 @@
+Id：1da8d1b3-e708-43a5-a27e-bde67f62e9e0
+
+LogName：Save TableComment
+
+Level：Error
+
+Developer：SysDefault
+
+Detail：异常信息1：Message：未将对象引用设置到对象的实例。
+
+Data：System.Collections.ListDictionaryInternal
+
+InnerException：
+
+TargetSite：Void BtnSaveGridData_Click(System.Object, System.EventArgs)
+
+StackTrace：   在 DBCHM.MainForm.BtnSaveGridData_Click(Object sender, EventArgs e)
+
+HelpLink：
+
+Source：DBCHM
+
+HResult：-2147467261
+
+标记信息：jiekesi_qrcode;
+
+Added：2024/7/30 星期二 14:34:28
+----------------------------------------------------------------------------------------------------

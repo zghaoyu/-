@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>套标五码概念与代码实现分析</title>
+    <style>
+        body { font-family: "Microsoft YaHei", "SimSun", sans-serif; margin: 40px; line-height: 1.8; color: #333; }
+        h1 { color: #1a5276; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+        h2 { color: #2874a6; border-left: 5px solid #3498db; padding-left: 15px; margin-top: 30px; }
+        h3 { color: #2e86c1; margin-top: 25px; }
+        table { border-collapse: collapse; width: 100%; margin: 15px 0; }
+        th, td { border: 1px solid #bbb; padding: 10px; text-align: left; }
+        th { background-color: #3498db; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+        pre { background-color: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; font-size: 13px; }
+        code { background-color: #eef; padding: 2px 6px; border-radius: 3px; font-size: 13px; }
+        .arrow { color: #e74c3c; font-weight: bold; }
+        .note { background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin: 15px 0; }
+        .box { border: 2px solid #3498db; padding: 15px; border-radius: 8px; margin: 15px 0; background-color: #ebf5fb; }
+        .warn { background-color: #fadbd8; border-left: 4px solid #e74c3c; padding: 12px; margin: 15px 0; }
+        .flow-step { background-color: #d5f5e3; padding: 8px 12px; margin: 5px 0; border-radius: 4px; border-left: 4px solid #27ae60; }
+    </style>
+</head>
+<body>
+
+<h1>套标五码概念与代码实现分析</h1>
+
+<div class="note">
+    <strong>文档说明：</strong>本文档根据业务方描述的<strong>五码模型</strong>（瓶内码、瓶外码、箱内码、箱外码、托盘码）进行概念梳理，并对照当前代码实现状态，指出已支持的能力与待扩展的缺口。
+</div>
+
+<h2>一、业务概念：套标五码模型</h2>
+
+<div class="box">
+    <strong>五码定义：</strong>每一层实体包装都有<strong>内码</strong>和<strong>外码</strong>之分，托盘作为最外层只有一枚码。其中瓶内码面向消费者用于营销，箱内码面向经销商用于区域追溯。
+</div>
+
+<table>
+    <tr>
+        <th>序号</th>
+        <th>码名称</th>
+        <th>所属实体</th>
+        <th>码属性</th>
+        <th>用途说明</th>
+    </tr>
+    <tr>
+        <td>1</td>
+        <td><strong>瓶内码</strong></td>
+        <td>最小包装（瓶）</td>
+        <td>内码（营销）</td>
+        <td>给消费者扫码，参与营销活动</td>
+    </tr>
+    <tr>
+        <td>2</td>
+        <td><strong>瓶外码</strong></td>
+        <td>最小包装（瓶）</td>
+        <td>外码（追溯）</td>
+        <td>用于追溯</td>
+    </tr>
+    <tr>
+        <td>3</td>
+        <td><strong>箱内码</strong></td>
+        <td>中级包装（箱/盒）</td>
+        <td>内码（区域追溯）</td>
+        <td>给经销商扫码，用于追溯该箱在哪区域出售</td>
+    </tr>
+    <tr>
+        <td>4</td>
+        <td><strong>箱外码</strong></td>
+        <td>中级包装（箱/盒）</td>
+        <td>外码（追溯）</td>
+        <td>用于追溯</td>
+    </tr>
+    <tr>
+        <td>5</td>
+        <td><strong>托盘码</strong></td>
+        <td>最外层包装（托盘）</td>
+        <td>唯一码（物流/仓储）</td>
+        <td>托盘级唯一标识，用于整托出入库、批量物流追踪</td>
+    </tr>
+</table>
+
+<h3>五码层级关系图</h3>
+
+<pre>
+【托盘码】                 ← 1个托盘码（第5码）
+   │
+   ├── 【箱外码】           ← 外码（第4码）
+   │      ├── 【箱内码】    ← 内码（第3码）
+   │      │      ├── 【瓶外码】  ← 外码（第2码）
+   │      │      │      ├── 【瓶内码】 ← 内码（第1码）
+   │      │      │      ├── 【瓶内码】
+   │      │      │      └── ... (24个瓶)
+   │      │      └── ... (72个箱)
+   │      └── ...
+   └── ...
+
+   数量关系：1托盘 = 72箱 = 72 × 24 = 1728瓶
+</pre>
+
+<div class="note">
+    <strong>配对关系：</strong>每箱包含 <strong>24 瓶</strong>，每瓶包含 1 个瓶内码（消费者营销）+ 1 个瓶外码；每托盘包含 <strong>72 箱</strong>，每箱包含 1 个箱内码（经销商区域追溯）+ 1 个箱外码。托盘码独立成码，不区分内外。<br>
+    <strong>数量汇总：</strong>1 个托盘 = 72 箱 = 72 × 24 = 1,728 瓶。
+</div>
+
+<h2>二、当前代码实现状态</h2>
+
+<div class="warn">
+    <strong>重要提示：</strong>当前代码（<code>mq.service</code>）<strong>实际仅支持 2 级套标生码</strong>，且每一级只产出<strong>1 个码</strong>（没有同层级的内外码之分）。代码中硬编码限制如下：<br><br>
+    <code>GenerateCodeTlmFactory.cs:114</code>
+    <pre style="margin:5px 0;">if (n >= 3) { throw new Exception("暂不支持3级套标生码！"); }</pre>
+</div>
+
+<h3>两张表的关系差异</h3>
+
+<div class="box">
+    <strong>关键纠正：</strong><br>
+    <code>tlm_qrcode_order_build_*</code> 与 <code>workorder_products_qrcode*_*</code> 虽然都有 <code>qrcode</code> 和 <code>qrcode_parent</code> 字段，但<strong>存储的关系完全不同</strong>。
+</div>
+
+<table>
+    <tr>
+        <th>表名</th>
+        <th><code>qrcode</code> 含义</th>
+        <th><code>qrcode_parent</code> 含义</th>
+        <th>关系类型</th>
+    </tr>
+    <tr>
+        <td><code>tlm_qrcode_order_build_*</code><br>（套标生码结果表）</td>
+        <td><strong>内码</strong></td>
+        <td><strong>外码</strong></td>
+        <td><strong>同一包装的内外两面</strong></td>
+    </tr>
+    <tr>
+        <td><code>workorder_products_qrcode*_*</code><br>（生产采集关联表）</td>
+        <td><strong>当前层级的外码</strong><br>（瓶外码 / 箱外码）</td>
+        <td><strong>父层级的外码</strong><br>（箱外码 / 托盘码）</td>
+        <td><strong>跨层级的父子关系</strong></td>
+    </tr>
+</table>
+
+<h3>当前代码中的 "2级" 与业务五码的映射关系</h3>
+
+<table>
+    <tr>
+        <th>代码层级</th>
+        <th>业务含义</th>
+        <th>当前产出</th>
+        <th>说明</th>
+    </tr>
+    <tr>
+        <td><code>package_level = 1</code></td>
+        <td><strong>瓶级</strong>（瓶内码 + 瓶外码）</td>
+        <td>只产出 <strong>1 种码</strong></td>
+        <td>当前代码一个级别只能配一套规则，无法同时生成瓶内码+瓶外码</td>
+    </tr>
+    <tr>
+        <td><code>package_level = 2</code></td>
+        <td><strong>箱级</strong>（箱内码 + 箱外码）</td>
+        <td>只产出 <strong>1 种码</strong></td>
+        <td>同上，无法同时生成箱内码+箱外码</td>
+    </tr>
+    <tr>
+        <td><code>package_level = 3+</code></td>
+        <td><strong>托盘级</strong></td>
+        <td>—</td>
+        <td><span style="color:#e74c3c;"><strong>未支持</strong></span>，代码直接抛异常</td>
+    </tr>
+</table>
+
+<h3>当前数据库表结构</h3>
+
+<div class="box">
+    <strong><code>tlm_qrcode_order_build_*</code> 字段含义（套标生码结果表）：</strong><br>
+    <code>qrcode</code> = 内码，<code>qrcode_parent</code> = 外码（同一包装的内外两面）。<br>
+    当前 2 级限制下，实际存储的是瓶级码 + 箱级码的内外关系。
+</div>
+
+<table>
+    <tr>
+        <th>字段名</th>
+        <th><code>tlm_qrcode_order_build_*</code> 中的含义</th>
+        <th><code>workorder_products_qrcode*_*</code> 中的含义</th>
+        <th>五码模型下的缺口</th>
+    </tr>
+    <tr>
+        <td><code>qrcode</code></td>
+        <td><strong>内码</strong>（子级码）</td>
+        <td><strong>当前层级的外码</strong>（瓶外码 / 箱外码）</td>
+        <td>套标生码表缺少托盘级字段；采集表缺少内码字段</td>
+    </tr>
+    <tr>
+        <td><code>qrcode_parent</code></td>
+        <td><strong>外码</strong>（父级码）</td>
+        <td><strong>父层级的外码</strong>（箱外码 / 托盘码）</td>
+        <td>同上，两张表都只支持 2 个字段，无法存 5 个码</td>
+    </tr>
+    <tr>
+        <td><code>package_level</code></td>
+        <td>标记码所属包装级别（1=瓶级，2=箱级）</td>
+        <td>标记码所属包装级别</td>
+        <td>无"内外"属性位，无法标识内码/外码</td>
+    </tr>
+</table>
+
+<h2>三、代码现状与业务五码的差异</h2>
+
+<div class="box">
+    <strong>核心差异：</strong><br>
+    业务五码要求每个包装层级都有<strong>内码 + 外码</strong>（瓶、箱各 2 个），再加上托盘码，共 5 个码。<br>
+    当前代码受限于 2 级套标，每个层级只能生成 <strong>1 种码</strong>，且第 3 级（托盘）直接抛异常。
+</div>
+
+<h3>举例说明差异</h3>
+
+<table>
+    <tr>
+        <th>维度</th>
+        <th>业务五码模型</th>
+        <th>当前代码实现</th>
+    </tr>
+    <tr>
+        <td>瓶级</td>
+        <td>瓶内码（营销）+ 瓶外码（追溯）= <strong>2个码</strong></td>
+        <td><code>package_level=1</code> 只产 <strong>1个码</strong>（瓶级只能配一套规则，无法同时生瓶内+瓶外）</td>
+    </tr>
+    <tr>
+        <td>箱级</td>
+        <td>箱内码（经销商追溯）+ 箱外码（追溯）= <strong>2个码</strong></td>
+        <td><code>package_level=2</code> 只产 <strong>1个码</strong>（箱级只能配一套规则，无法同时生箱内+箱外）</td>
+    </tr>
+    <tr>
+        <td>托盘级</td>
+        <td>托盘码 = <strong>1个码</strong></td>
+        <td><span style="color:#e74c3c;"><strong>完全不支持</strong>（3级抛异常）</span></td>
+    </tr>
+    <tr>
+        <td>合计</td>
+        <td><strong>5个码</strong></td>
+        <td><strong>2个码</strong>（1级瓶码 + 2级箱码，无托盘码，无同级内外双码）</td>
+    </tr>
+</table>
+
+<h2>四、若要实现五码，代码需要改造的点</h2>
+
+<h3>1. 数据模型层改造</h3>
+
+<div class="flow-step">套标规则表 <code>tlm_qrcode_rule</code>：当前 <code>tlm_qrcode_rule_level</code> 是数组，按 <code>package_level</code> 配置规则。需要扩展为每个级别支持 <strong>内码规则 + 外码规则</strong> 两套配置。</div>
+<div class="flow-step">生码结果表 <code>tlm_qrcode_order_build</code>：当前只有 <code>qrcode</code> 和 <code>qrcode_parent</code>。需要新增字段或改表结构，支持同时存储瓶内、瓶外、箱内、箱外、托盘共 5 个码字段。</div>
+<div class="flow-step">新增"码类型"标识：建议增加 <code>qrcode_type</code> 或 <code>is_inner</code> 字段，用于标识同一包装级别下的内码/外码。</div>
+
+<h3>2. 生码算法层改造</h3>
+
+<div class="flow-step"><code>GenerateCodeTlmFactory.cs</code>：移除 <code>n >= 3</code> 的硬编码限制，支持 3 级（瓶、箱、托盘）甚至更多级别。</div>
+<div class="flow-step">同级别双码生成：当前 <code>GenerateCodeSpeed(ruleId, packageLevel)</code> 一次只生一种码。需要改造为每个 <code>packageLevel</code> 可以调用两次（一次生内码、一次生外码）。</div>
+<div class="flow-step">套标生码表改造：当前 <code>tlm_qrcode_order_build_*</code> 只存 2 个码字段（<code>qrcode</code> 内码 + <code>qrcode_parent</code> 外码）。五码模型下需要扩展为存 5 个码字段，或拆分为多条记录。</div>
+<div class="flow-step">生产采集表改造：当前 <code>workorder_products_qrcode*_*</code> 存的是跨层级外码父子关系（瓶外码→箱外码→托盘码）。五码模型下需要增加内码关联链路（瓶内码→瓶外码→箱内码→箱外码→托盘码）。</div>
+<div class="flow-step">配对逻辑重构：当前 <code>GenerateCodeTlmSpeed(Stack chidCodes, Stack parentCodes)</code> 只处理 1级 vs 2级 的配对。五码模型下需要支持：<br>
+<pre style="margin:8px 0;">瓶内码 ←→ 瓶外码（同级，1:1）
+瓶外码 ←→ 箱内码（跨级，24:1）
+箱内码 ←→ 箱外码（同级，1:1）
+箱外码 ←→ 托盘码（跨级，72:1）</pre>
+</div>
+<div class="flow-step"><code>format_rule</code> 扩展：当前只支持 3 种格式（0/1/2）。五码输出格式需要重新定义文件行结构，例如：<br>
+<code>瓶内码,瓶外码,箱内码,箱外码,托盘码</code>
+</div>
+
+<h3>3. MQ 与写库层改造</h3e>
+
+<div class="flow-step"><code>GenerateCodeTlmRabbitMq.cs</code>：当前按逗号切分只支持 2段 或 4段。五码模型下需要支持 5段 或更多段的解析逻辑。</div>
+<div class="flow-step">INSERT SQL 组装：需要同时插入 5 个码字段（或 5 条记录），当前只插 <code>qrcode</code> + <code>qrcode_parent</code>。</div>
+<div class="flow-step">分表策略：当前按 <code>hashCode(qrcode)</code> 分表。五码下需要确定以哪个码作为分表键（建议仍以最小单位"瓶内码"为准）。</div>
+
+<h3>4. Web API 层改造</h3>
+
+<div class="flow-step"><code>TlmQrcodeController.cs</code> / <code>TlmQrcodeService.cs</code>：规则校验、单据查询、生码次数统计都需要适配五码模型。</div>
+<div class="flow-step"><code>IsQrcodeAndQrcodeParentMatched</code> 接口：当前只校验内外码父子关系。五码下需要支持按任意级别码查询整链关系。</div>
+
+<h2>五、结论</h2>
+
+<table>
+    <tr>
+        <th>检查项</th>
+        <th>结论</th>
+    </tr>
+    <tr>
+        <td><code>tlm_qrcode_order_build_*</code> 中存的是什么关系？</td>
+        <td><strong>内码 + 外码</strong>（同一包装的内外两面）。当前 2 级限制下，实际存的是瓶级码 + 箱级码的内外关系。</td>
+    </tr>
+    <tr>
+        <td><code>workorder_products_qrcode*_*</code> 中存的是什么关系？</td>
+        <td><strong>跨层级外码父子关系</strong>（瓶外码 → 箱外码 → 托盘码）。</td>
+    </tr>
+    <tr>
+        <td>代码里是否支持五码（每级内外+托盘）？</td>
+        <td><span style="color:#e74c3c;"><strong>不支持</strong></span>。当前代码硬编码限制最多 2 级套标，每个级别只能配 1 套规则，3 级（托盘）直接抛异常。</td>
+    </tr>
+    <tr>
+        <td>当前代码最多支持几个码？</td>
+        <td><strong>2 个码</strong>（1级瓶码 + 2级箱码），无托盘码，无同级内外双码。</td>
+    </tr>
+    <tr>
+        <td>实现五码需要改多少地方？</td>
+        <td><strong>6 个核心模块</strong>：规则表结构、生码结果表结构、生码工厂算法（3级+每级双码）、配对逻辑、MQ 写库解析、Web API 接口。</td>
+    </tr>
+</table>
+
+<div class="note">
+    <strong>提示：</strong>本 HTML 文档可直接用 Microsoft Word 打开，打开后选择"文件 → 另存为"即可保存为 .docx 格式。
+</div>
+
+</body>
+</html>
